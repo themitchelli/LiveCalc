@@ -586,3 +586,57 @@ TEST_CASE("project_policy applies first year expense correctly", "[projection]")
     // Year 3: same as year 2
     REQUIRE(result.cashflows[2].expenses == Approx(expected_y2_expense).epsilon(0.01));
 }
+
+// ============================================================================
+// Worked examples: each expected figure can be checked by hand
+// ============================================================================
+
+TEST_CASE("Lapses are taken from the policies left after deaths", "[projection][worked-example]") {
+    // 20% die, then 25% of the 80% left lapse: 1.0 - 0.2 - 0.2 = 0.6 start year 2.
+    // Deaths come first, so the first year pays 20% of 1000. Lapses first would pay 15%.
+    Policy policy = make_test_policy(40, 2, 1000.0, 0.0);
+    ProjectionConfig config;
+    config.detailed_cashflows = true;
+
+    ProjectionResult result = project_policy(
+        policy, make_flat_mortality(0.2), make_flat_lapse(0.25),
+        ExpenseAssumptions(0, 0, 0, 0), make_flat_scenario(0.0), config);
+
+    REQUIRE(result.cashflows.size() == 2);
+    REQUIRE(result.cashflows[0].death_benefit == Approx(200.0));
+    REQUIRE(result.cashflows[1].lives_boy == Approx(0.6));
+}
+
+TEST_CASE("Claim expenses follow the expense multiplier", "[projection][worked-example]") {
+    // 10% die, each claim costs 100, expenses are doubled: 0.1 * 100 * 2 = 20.
+    Policy policy = make_test_policy(40, 1);
+    ProjectionConfig config;
+    config.detailed_cashflows = true;
+    config.expense_multiplier = 2.0;
+
+    ProjectionResult result = project_policy(
+        policy, make_flat_mortality(0.1), make_flat_lapse(0.0),
+        ExpenseAssumptions(0, 0, 0, 100.0), make_flat_scenario(0.0), config);
+
+    REQUIRE(result.cashflows.size() == 1);
+    REQUIRE(result.cashflows[0].expenses == Approx(20.0));
+}
+
+TEST_CASE("People over 120 keep the death rate for age 120", "[projection][worked-example]") {
+    // Only age 120 has a death rate (50%). Aged 120, 121, 122 over three years,
+    // sum assured 1000: deaths pay 500, then 250, then 125.
+    Policy policy = make_test_policy(120, 3, 1000.0, 0.0);
+    MortalityTable mortality = make_flat_mortality(0.0);
+    mortality.set_qx(120, Gender::Male, 0.5);
+    ProjectionConfig config;
+    config.detailed_cashflows = true;
+
+    ProjectionResult result = project_policy(
+        policy, mortality, make_flat_lapse(0.0),
+        ExpenseAssumptions(0, 0, 0, 0), make_flat_scenario(0.0), config);
+
+    REQUIRE(result.cashflows.size() == 3);
+    REQUIRE(result.cashflows[0].death_benefit == Approx(500.0));
+    REQUIRE(result.cashflows[1].death_benefit == Approx(250.0));
+    REQUIRE(result.cashflows[2].death_benefit == Approx(125.0));
+}

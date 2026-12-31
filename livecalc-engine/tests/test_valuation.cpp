@@ -849,3 +849,21 @@ TEST_CASE("Execution time is always positive for non-empty runs", "[valuation][m
 
     REQUIRE(result.execution_time_ms > 0.0);
 }
+
+TEST_CASE("Percentiles match a worked example", "[valuation][worked-example]") {
+    // One premium of 100 a year from now, no deaths, lapses or expenses.
+    // At 25% interest it is worth 80; at 0% it is worth 100.
+    // Percentiles run in a straight line from 80 to 100.
+    std::vector<Policy> policies = {create_simple_policy(1, 40, 1, 0.0, 100.0)};
+
+    ValuationResult result = run_valuation(
+        policies, create_constant_mortality(0.0), create_constant_lapse(0.0),
+        ExpenseAssumptions(0, 0, 0, 0), create_varying_scenarios({0.25, 0.0}));
+
+    REQUIRE_THAT(result.p50(), WithinAbs(90.0, 1e-9));
+    REQUIRE_THAT(result.p75(), WithinAbs(95.0, 1e-9));
+    REQUIRE_THAT(result.p90(), WithinAbs(98.0, 1e-9));
+    REQUIRE_THAT(result.p95(), WithinAbs(99.0, 1e-9));
+    REQUIRE_THAT(result.p99(), WithinAbs(99.8, 1e-9));
+    REQUIRE_THAT(result.cte_95, WithinAbs(80.0, 1e-9));
+}
